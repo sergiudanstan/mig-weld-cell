@@ -228,6 +228,30 @@
     "url": "https://fabkit.dev/component.html?id=interlock_switch_v2&v=T2-M12"
   },
   {
+    "file": "smart_camera_VC1.glb",
+    "title": "Smart camera",
+    "variant": "VC1",
+    "standard": "IEC 61131-2 I/O",
+    "licence": {
+      "name": "CC BY 4.0",
+      "url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "FabKit, https://fabkit.dev"
+    },
+    "url": "https://fabkit.dev/component.html?id=smart_camera&v=VC1"
+  },
+  {
+    "file": "camera_bracket_v2_S.glb",
+    "title": "Adjustable camera bracket",
+    "variant": "S",
+    "standard": "Catalogue (generic)",
+    "licence": {
+      "name": "CC BY 4.0",
+      "url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "FabKit, https://fabkit.dev"
+    },
+    "url": "https://fabkit.dev/component.html?id=camera_bracket_v2&v=S"
+  },
+  {
     "file": "safety_light_curtain_v2_TX-450.glb",
     "title": "Safety light curtain Type 4",
     "variant": "TX-450",

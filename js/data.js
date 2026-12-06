@@ -27,9 +27,9 @@ export const PLC_IO = [
   ["TT_0", "DI0"], ["TT_180", "DI1"], ["PIN_IN", "DI2"], ["PIN_OUT", "DI3"],
   ["CA_OPEN", "DI4"], ["CA_CLOSED", "DI5"], ["CA_OVER", "DI6"], ["CB_OPEN", "DI7"], ["CB_CLOSED", "DI8"], ["CB_OVER", "DI9"],
   ["DOOR_CLOSED", "DI10"], ["LC_CLEAR", "DI11"], ["ESTOP_OK", "DI12"], ["AIR_OK", "DI13"], ["START", "DI14"], ["RESET", "DI15"],
-  ["TORCH_OK", "DI16"], ["FAN_OK", "DI17"], ["RA_HOME", "DI18"], ["RA_DONE", "DI19"], ["RA_NG", "DI20"], ["R_ERROR", "DI21"], ["ARC_OK", "DI22"],
+  ["TORCH_OK", "DI16"], ["FAN_OK", "DI17"], ["RA_HOME", "DI18"], ["RA_DONE", "DI19"], ["RA_NG", "DI20"], ["R_ERROR", "DI21"], ["ARC_OK", "DI22"], ["CAM_OK", "DI23"], ["CAM_NG", "DI24"],
   ["Y_TT_FWD", "DO0"], ["Y_TT_REV", "DO1"], ["Y_UNLOCK", "DO2"], ["Y_CA_CLOSE", "DO3"], ["Y_CA_OPEN", "DO4"], ["Y_CB_CLOSE", "DO5"], ["Y_CB_OPEN", "DO6"],
-  ["Y_AIR", "DO7"], ["Y_FAN", "DO8"], ["H_GREEN", "DO9"], ["H_AMBER", "DO10"], ["H_RED", "DO11"], ["R_RUN", "DO12"], ["RA_WELD_REQ", "DO13"], ["RA_GAS_OK", "DO14"],
+  ["Y_AIR", "DO7"], ["Y_FAN", "DO8"], ["H_GREEN", "DO9"], ["H_AMBER", "DO10"], ["H_RED", "DO11"], ["R_RUN", "DO12"], ["RA_WELD_REQ", "DO13"], ["RA_GAS_OK", "DO14"], ["CAM_TRIG", "DO15"],
 ];
 export const AI_IO = [["I_WELD", "AI0", "weld current 0-400 A"], ["U_ARC", "AI1", "arc voltage 0-50 V"], ["Q_GAS", "AI2", "gas flow 0-30 l/min (-BF3)"]];
 export const ROBOT_IO = [
@@ -42,7 +42,7 @@ export const IO_INFO = {
   CA_CLOSED: "-BG5 fixture A clamped on a part", CA_OVER: "-BG6 fixture A clamp over-travel: no part", CB_CLOSED: "-BG8 fixture B clamped on a part", CB_OVER: "-BG9 fixture B clamp over-travel: no part",
   DOOR_CLOSED: "-BG10 maintenance door closed (interlock switch ISO 14119)", LC_CLEAR: "-BF2 light curtain at the load side clear", TORCH_OK: "-BG11 torch breakaway closed",
   FAN_OK: "-QA1 contactor aux: extraction fan running", ARC_OK: "-TB1 power source: arc established", RA_WELD_REQ: "robot In 0: part clamped inside, table locked: weld it",
-  RA_GAS_OK: "robot In 1: gas flow (AI2) at least 8 l/min",
+  RA_GAS_OK: "robot In 1: gas flow (AI2) at least 8 l/min", CAM_OK: "-BF1 camera: every weld present and long enough", CAM_NG: "-BF1 camera: weld missing or too short",
 };
 
 // ---------------------------------------------------------------- steps (turntable sequence = the timeline)
@@ -55,6 +55,7 @@ export const STEPS = [
   "T5 light curtain clear, pull the lock pin",
   "T6 turn the table 180 deg",
   "T7 lock pin in",
+  "TC camera checks the welded part on the unload side",
   "T8 robot welds the inner part; open the outer clamps",
   "T9 batch complete",
 ];
@@ -68,6 +69,7 @@ export const PLC_SEQ = [
   ["T5", "set Y_UNLOCK", "LC_CLEAR & PIN_OUT", ""],
   ["T6", "Y_TT_FWD or Y_TT_REV (alternating)", "TT_180 / TT_0", "LC broken -> both coils off: table held"],
   ["T7", "reset Y_UNLOCK", "PIN_IN", ""],
+  ["TC", "pulse CAM_TRIG (welded part outside)", "CAM_OK or CAM_NG", "NG -> reject bin, amber"],
   ["T8", "set RA_WELD_REQ · Y_Cx_OPEN (outer)", "Cx_OPEN", "robot welds in parallel"],
   ["safety", "door, E-stop, torch breakaway -> safety relay -> arc enable of -TB1", "", "hard-wired, not through the PLC"],
   ["fan", "Y_FAN on with GAS_ON, off 20 s after the last arc", "FAN_OK", "-QA1 contactor, -QA0 MPCB"],
@@ -116,6 +118,8 @@ export const RUNS = [
     explain: "While seam 1 of part 2 is welded someone opens the maintenance door. The interlock switch opens the safety relay: the arc goes off at once and the robot makes a protective stop. After the door is closed and RESET pressed, the robot aborts the part (seam incomplete, WELD_NG) and the PLC sends it to the reject bin. GOOD 3 / REJECT 1." },
   { id: "crash", label: "Part placed crooked: torch crash", fault: { crash: 3 },
     explain: "Part 3 lies 8 deg crooked in the fixture. On the way to the first tack the gas nozzle hits the web, the torch breakaway deflects and opens its switch: TORCH_OK off, robot emergency stop (error 9103), arc disabled, red lamp. The cell needs an operator." },
+  { id: "short", label: "Seam taught too short: camera NG", fault: { shortSeam: { part: 2, seam: "seam2", frac: 0.75 } },
+    explain: "The end point of seam 2 was taught 25 mm short. The robot welds as programmed and reports the part done, but the post-weld camera on the unload side measures 75 mm instead of 100 mm: CAM_NG, amber lamp, and the operator puts part 2 into the reject bin. GOOD 3 / REJECT 1." },
   { id: "curtain", label: "Light curtain broken while turning", fault: { curtain: 2 },
     explain: "During the 2nd turn the operator reaches into the load area. LC_CLEAR drops, the PLC switches both coils of the 5/3 valve off and the table stops where it is (closed centre). When the hand is out and RESET is pressed the table finishes its turn." },
 ];
@@ -135,6 +139,7 @@ export const PARTS = {
   fixA: ["", "Welding fixture A", "Locates the base plate and the web; the clamps press the plate ends."], fixB: ["", "Welding fixture B", ""],
   cutter: ["-MM5", "Wire cutter, guided cylinder Ø16 × 25", ""], service: ["-WS1", "Torch service station", "Nozzle reamer (air motor -MA1), anti-spatter spray, wire cutter."],
   fume: ["-EF1", "Fume extraction nozzle", "Fan motor -MA2 switched by contactor -QA1, protected by MPCB -QA0."],
+  cam: ["-BF1", "Smart camera VC1, post-weld check", "On the unload side, outside the divider's sweep. Checks that both tacks and both seams are there and long enough (seams at least 95 mm); only parts it passes go into the good box."], camBr: ["", "Adjustable camera bracket", ""], camPost: ["", "Camera post, slot-8 40 × 40", ""],
   door: ["-BG10", "Maintenance door with safety interlock switch ISO 14119", "Opening it switches the arc off and stops the robot (safety relay)."],
   guard: ["", "Welding screens on a slot-8 frame", "Procedural panels."], lcTX: ["-BF2", "Safety light curtain type 4, emitter", "Guards the load side while the table turns."], lcRX: ["-BF2", "Safety light curtain type 4, receiver", ""],
   mv: ["-QM0A", "Valve manifold ISO 15407-1, 8 stations", "7 valves + blanking plate."], frl: ["-AZ1", "Air service unit G1/4 with ISO 6150 coupling", ""], dv: ["-QM0", "Soft-start / dump valve (FabKit M1)", ""],
@@ -153,5 +158,6 @@ export const QUIZ = [
   { q: "Which valve holds the table when the light curtain is broken?", answer: ["qm1"], hint: "Three positions.", explain: "-QM1, 5/3 closed centre: with both coils off both cylinder chambers are shut." },
   { q: "What protects the torch if it hits the part?", answer: ["tb"], hint: "Between the robot and the torch.", explain: "The breakaway mount deflects and opens TORCH_OK: emergency stop." },
   { q: "Which component tells the robot there is enough shielding gas?", answer: ["ai"], hint: "Analog.", explain: "The flow sensor signal goes to AI2 of the 4AI module -KF2; the PLC sets RA_GAS_OK at 8 l/min or more." },
+  { q: "Which device decides that a welded part may go into the good box?", answer: ["cam"], hint: "It looks at the part after the table has turned.", explain: "The smart camera -BF1 on the unload side checks every weld for presence and length; NG parts go into the reject bin." },
   { q: "Which cylinder swings about its own rear pivot?", answer: ["clampA", "clampB"], hint: "It has a rod clevis.", explain: "The toggle clamps: Ø32 × 50 on a rear pivot, ISO 8140 clevis on a bell crank." },
 ];

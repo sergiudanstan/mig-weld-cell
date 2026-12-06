@@ -25,6 +25,8 @@ export const PARTS = [
   ["frl_unit_v2", "G1-4"],
   ["quick_plug_iso6150_v2", "G1-4"],        // shop-air coupling on the FRL
   ["interlock_switch_v2", "T2-M12"],        // maintenance door -BG10
+  ["smart_camera", "VC1"],                  // post-weld check at the unload side -BF1
+  ["camera_bracket_v2", "S"],
   ["safety_light_curtain_v2", "TX-450"],
   ["safety_light_curtain_v2", "RX-450"],
   ["dress_pack_clamp_v2", "4"],             // hose package on the robot pedestal

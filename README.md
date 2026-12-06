@@ -4,8 +4,8 @@ Interactive browser demo of a robotic MIG/MAG welding cell on a 1.6 × 0.8 m tab
 **torch breakaway mount** and welds T brackets (two tacks and two 100 mm fillet seams) on a **180° turntable** with a divider, while the
 operator unloads and loads the other side. The table is turned by an ISO 15552 Ø63 × 200 cylinder through a rack and pinion and
 locked by a pin; each fixture has two **toggle clamps** (ISO 15552 Ø32 × 50 on a rear pivot with an ISO 8140 rod clevis). Air and
-electrical views, live ISO 1219 diagram, P&ID, PLC / analog / robot I/O, SPEL+ listing, weld chart (current, voltage, gas flow), quiz,
-run log and six runs with faults.
+electrical views, live ISO 1219 diagram, P&ID, PLC / analog / robot I/O, SPEL+ listing, weld chart (current, voltage, gas flow), post-weld
+camera check, quiz, run log and seven runs with faults.
 
 **Live:** https://sergiudanstan.github.io/mig-weld-cell/
 
@@ -25,7 +25,9 @@ http://127.0.0.1:8798/. Tests: `npm ci --ignore-scripts && npm test && npm run t
    regulator; weld current, arc voltage and gas flow go to a 4AI module; the PLC releases GAS_OK at 8 l/min or more.
 5. **Torch service** every 4 parts (nozzle reamer, anti-spatter spray, wire cutter on a guided Ø16 × 25), fume extraction with the fan
    switched by a contactor and protected by an MPCB in a floor-standing cabinet.
-6. **Safety**: welding screens, maintenance door with an ISO 14119 interlock switch and the torch breakaway in a safety relay that
+6. **Post-weld camera** (FabKit VC1 on a post at the unload side, outside the divider's sweep): after every turn it checks the part
+   that came out, both tacks and both seams for presence and length (at least 95 mm). Only parts it passes go into the good box.
+7. **Safety**: welding screens, maintenance door with an ISO 14119 interlock switch and the torch breakaway in a safety relay that
    removes the arc enable; light curtain at the load side; E-stop; dump valve.
 
 Simulated cycle about 38 s per part.
@@ -34,7 +36,8 @@ Simulated cycle about 38 s per part.
 
 Normal (batch of 4) · gas bottle running empty: no arc, error 9101, amber · blank missing: clamp over-travel, the table does not turn ·
 maintenance door opened during a seam: arc off, robot stop, part rejected after RESET · part placed crooked: the nozzle hits the web,
-breakaway open, emergency stop · light curtain broken while turning: table held, resumes after RESET.
+breakaway open, emergency stop · seam 2 taught 25 mm short: the robot reports the part done, the camera measures 75 mm and rejects it ·
+light curtain broken while turning: table held, resumes after RESET.
 
 ## Files
 
@@ -44,8 +47,8 @@ breakaway open, emergency stop · light curtain broken while turning: table held
 - `js/clearance.js` — coarse clearance model of the robot and the tilted torch. `js/iso.js` — ISO 1219 diagram and P&ID.
 - `tools/fetch_components.mjs` downloads the FabKit catalogue parts; `tools/build_station.mjs` builds `assets/station.glb` and
   `assets/ports.json` from them and from `FabKit_M1_machine.glb`; `tools/plan_paths.mjs` writes `js/routes.js`.
-- `tests/run.mjs` — 68 checks (reach, joint limits, clearance ≥ 10 mm, arc and turntable interlocks, fail-safe sorting, every fault
-  run); `--perturb` bypasses the door interlock and the gas check and must fail. `tests/smoke.mjs` — headless Chrome page test.
+- `tests/run.mjs` — 77 checks (reach, joint limits, clearance ≥ 10 mm, arc and turntable interlocks, fail-safe sorting incl. the camera
+  verdict, every fault run); `--perturb` bypasses the door interlock, the gas check and the camera verdict and must fail. `tests/smoke.mjs` — headless Chrome page test.
 
 ## FabKit catalogue parts used
 
@@ -70,6 +73,8 @@ breakaway open, emergency stop · light curtain broken while turning: table held
 | FRL unit | G1-4 | ISO 228-1 | [catalogue](https://fabkit.dev/component.html?id=frl_unit_v2&v=G1-4) |
 | Quick-coupling plug ISO 6150 B | G1-4 | ISO 6150 B | [catalogue](https://fabkit.dev/component.html?id=quick_plug_iso6150_v2&v=G1-4) |
 | Safety interlock switch | T2-M12 | ISO 14119 | [catalogue](https://fabkit.dev/component.html?id=interlock_switch_v2&v=T2-M12) |
+| Smart camera | VC1 | IEC 61131-2 I/O | [catalogue](https://fabkit.dev/component.html?id=smart_camera&v=VC1) |
+| Adjustable camera bracket | S | Catalogue (generic) | [catalogue](https://fabkit.dev/component.html?id=camera_bracket_v2&v=S) |
 | Safety light curtain Type 4 | TX-450 | IEC 61496 | [catalogue](https://fabkit.dev/component.html?id=safety_light_curtain_v2&v=TX-450) |
 | Safety light curtain Type 4 | RX-450 | IEC 61496 | [catalogue](https://fabkit.dev/component.html?id=safety_light_curtain_v2&v=RX-450) |
 | Dress-pack clamp | 4 | Catalogue (generic) | [catalogue](https://fabkit.dev/component.html?id=dress_pack_clamp_v2&v=4) |

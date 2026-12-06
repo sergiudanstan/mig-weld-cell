@@ -1,5 +1,5 @@
 // Tests of the MIG welding cell simulation. Usage: node tests/run.mjs [--perturb]
-// --perturb bypasses the door interlock and the gas check; the safety checks must then fail (exit 1).
+// --perturb bypasses the door interlock, the gas check and the camera verdict; the checks must then fail (exit 1).
 import { simulate, qTarget, targets, yawOf } from "../js/sim.js";
 import { withinLimits, tcpOf } from "../js/kin.js";
 import { clearanceAt } from "../js/clearance.js";
@@ -17,7 +17,7 @@ for (const [key, p] of Object.entries(targets())) {
   ok(q && withinLimits(q, R) && Math.hypot(t[0] - p[0], t[1] - p[1]) < 1e-9 && Math.abs(t[2] - p[2]) < 1e-9 && Math.abs(Math.atan2(Math.sin(t[3] - yawOf(key)), Math.cos(t[3] - yawOf(key)))) < 1e-9, `IK/FK round trip, tool yaw and joint limits at ${key}`);
 }
 
-const ids = ["normal", "gas", "missing", "door", "crash", "curtain"];
+const ids = ["normal", "gas", "missing", "door", "crash", "short", "curtain"];
 const runs = Object.fromEntries(ids.map((id) => [id, simulate(id, { perturb })]));
 for (const [id, r] of Object.entries(runs)) {
   ok(r.frames.every((f) => withinLimits(f.qA, R, 1e-6)), `${id}: every frame within the T3 joint limits`);
@@ -32,8 +32,8 @@ for (const [id, r] of Object.entries(runs)) {
   const turn = r.frames.find((f, i) => i && Math.abs(f.act.tt - r.frames[i - 1].act.tt) > 1e-7 && ((!io(f, "LC_CLEAR") && !lcOff.some((t0) => f.t - t0 <= 0.05)) || !io(f, "RA_HOME") || Math.hypot(tcpOf(f.qA, R)[0] - TT.x, tcpOf(f.qA, R)[1] - TT.y) < TT.r + 0.05));
   ok(!turn, `${id}: the table turns only with the robot at home and stops within 50 ms of a light curtain break${turn ? ` (t = ${turn.t})` : ""}`);
   const good = r.meta.parts.filter((p) => p.dest === "ok"), rej = r.meta.parts.filter((p) => p.dest === "ng");
-  ok(good.every((p) => !p.ng && SEAMS.every((s) => p.welds[s.id])), `${id}: fail-safe, only completely welded parts in the good box (${good.map((p) => p.id + 1).join(",") || "none"})`);
-  ok(rej.every((p) => p.ng || !SEAMS.every((s) => p.welds[s.id])), `${id}: every part in the reject bin really is incomplete`);
+  ok(good.every((p) => !p.ng && SEAMS.every((s) => p.welds[s.id]) && p.camChecked && !p.camNG), `${id}: fail-safe, only completely welded parts the camera passed in the good box (${good.map((p) => p.id + 1).join(",") || "none"})`);
+  ok(rej.every((p) => p.ng || p.camNG || !SEAMS.every((s) => p.welds[s.id])), `${id}: every part in the reject bin really is incomplete or failed the camera`);
 }
 const N = runs.normal.meta;
 ok(N.completed && N.good === 4 && N.reject === 0, `normal: batch of 4, GOOD ${N.good} / REJECT ${N.reject}`);
@@ -54,10 +54,14 @@ ok(fs.length > 100 && fs.every((f) => !f.arc && f.qA.every((v, j) => Math.abs(v 
 const Cr = runs.crash;
 const tCr = Cr.events.find((e) => /breakaway/.test(e.text)).t, after = Cr.frames.filter((f) => f.t > tCr + 0.01);
 ok(Cr.meta.robotError?.code === 9103 && after.every((f) => !f.arc && f.qA.every((v, j) => Math.abs(v - after[0].qA[j]) < 1e-6)), "crash: emergency stop on the breakaway switch, robot frozen, no arc");
+const Sh = runs.short;
+ok(Sh.meta.good === 3 && Sh.meta.reject === 1 && Sh.meta.parts[1].dest === "ng" && Sh.meta.parts[1].camNG && !Sh.meta.parts[1].ng, `short: robot reported part 2 done, camera NG, rejected; GOOD ${Sh.meta.good} / REJECT ${Sh.meta.reject}`);
+ok(Sh.events.some((e) => /camera -BF1: part 2 NG - seam2 75 mm/.test(e.text)), "short: the camera measures seam 2 at 75 mm");
+ok(runs.normal.meta.parts.every((p) => p.camChecked && !p.camNG), "normal: the camera checked and passed all 4 parts");
 const Cu = runs.curtain;
 const tLc = Cu.events.find((e) => /LC_CLEAR off/.test(e.text)).t, held = Cu.frames.filter((f) => f.t > tLc + 0.05 && f.t < tLc + 1.9);
 ok(held.length > 100 && held.every((f) => Math.abs(f.act.tt - held[0].act.tt) < 1e-6) && held[0].act.tt > 0.05 && held[0].act.tt < 0.95, "curtain: the table stops part-way (5/3 closed centre) until RESET");
 ok(Cu.meta.completed && Cu.meta.good === 4, `curtain: finishes the turn after RESET, GOOD ${Cu.meta.good}`);
 
-console.log(`\n${n - fails}/${n} checks passed${perturb ? " (perturbed: door interlock and gas check bypassed)" : ""}`);
+console.log(`\n${n - fails}/${n} checks passed${perturb ? " (perturbed: door interlock, gas check and camera verdict bypassed)" : ""}`);
 process.exit(fails ? 1 : 0);

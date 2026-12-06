@@ -1,6 +1,6 @@
 {
   "name": "mig-weld-cell",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Browser demo of a MIG welding cell: Epson T3 SCARA with a MIG torch, 180 deg pneumatic turntable, toggle clamps on rod clevises, live ISO 1219 diagram",
   "license": "MIT",
