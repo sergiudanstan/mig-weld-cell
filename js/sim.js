@@ -104,7 +104,8 @@ export function simulate(runId = "normal", opts = {}) {
   function error(code, text) { r.err = { code, text }; r.prog = null; io.ARC_ON = false; io.GAS_ON = false; log(`robot: error ${code} - ${text}`, "fault"); }
   function* weld(sm, part) {
     const P = fixturePose(part.fix, ttAngle(A.tt)), yaw = seamYaw(sm.side), elbow = elbowOf(`${sm.id}_s`);
-    const p0 = seamPoint(sm, sm.u0, P), p1 = seamPoint(sm, sm.u1, P),   // the program uses the nominal points
+    const short = F.shortSeam && F.shortSeam.part === part.id + 1 && F.shortSeam.seam === sm.id, u1 = short ? sm.u0 + (sm.u1 - sm.u0) * F.shortSeam.frac : sm.u1;
+    const p0 = seamPoint(sm, sm.u0, P), p1 = seamPoint(sm, u1, P),   // the program uses the taught (nominal) points
       name = sm.tack ? `tack ${sm.id.slice(-1)}` : `seam ${sm.id.slice(-1)}`;
     r.line = LN.jump; yield* jump(`${sm.id}_app`, `robot: to ${name} of part ${part.id + 1}`, back(p0, yaw, 0.025), yaw);
     r.line = LN.move;
@@ -175,7 +176,8 @@ export function simulate(runId = "normal", opts = {}) {
   function* operator(outer) {
     const P = fixturePose(outer, ttAngle(A.tt)), cur = fx[outer];
     if (cur) {
-      const ng = cur.ng || !SEAMS.every((s) => cur.welds[s.id]); const dest = ng ? TOTES.ng : TOTES.ok, n = ng ? PRT.filter((p) => p.dest === "ng").length : PRT.filter((p) => p.dest === "ok").length;
+      // --perturb: the camera verdict is ignored
+      const ng = opts.perturb ? !!cur.ng : cur.ng || cur.camNG || !SEAMS.every((s) => cur.welds[s.id]); const dest = ng ? TOTES.ng : TOTES.ok, n = ng ? PRT.filter((p) => p.dest === "ng").length : PRT.filter((p) => p.dest === "ok").length;
       yield* waitT(0.4); fx[outer] = null; cur.fix = null; cur.dest = ng ? "ng" : "ok";
       yield* carry(cur, [dest[0], dest[1] + 0.02 * n - 0.03, 0.03 + 0.012 * n, Math.PI / 2], 1.4, ng ? "bin" : "tote");
       O.unloaded++; log(`operator: part ${cur.id + 1} into the ${ng ? "reject bin" : "good parts box"}`, ng ? "fault" : "");
@@ -205,7 +207,8 @@ export function simulate(runId = "normal", opts = {}) {
     T5: { wait: () => io.LC_CLEAR, next: () => { io.Y_UNLOCK = true; return "T5b"; } },
     T5b: { wait: () => io.PIN_OUT, timeout: 1.0, next: () => { P.dir = A.tt < 0.5 ? "FWD" : "REV"; return "T6"; } },
     T6: { enter: () => { io[`Y_TT_${P.dir}`] = true; log(`PLC: table turns to ${P.dir === "FWD" ? 180 : 0} deg`); }, wait: () => (P.dir === "FWD" ? io.TT_180 : io.TT_0), timeout: 4.0, next: () => { io.Y_TT_FWD = io.Y_TT_REV = false; P.idx++; return "T7"; } },
-    T7: { enter: () => { io.Y_UNLOCK = false; }, wait: () => io.PIN_IN, timeout: 1.0, next: () => { P.inner = 1 - P.inner; return "T8"; } },
+    T7: { enter: () => { io.Y_UNLOCK = false; }, wait: () => io.PIN_IN, timeout: 1.0, next: () => { P.inner = 1 - P.inner; return fx[outerOf()] ? "TC" : "T8"; } },
+    TC: { enter: () => { io.CAM_TRIG = true; }, wait: () => io.CAM_OK || io.CAM_NG, timeout: 1.0, next: () => { io.CAM_TRIG = false; return "T8"; } },
     T8: { enter: () => { const pin = fx[P.inner]; if (pin && !pin.welded) io.RA_WELD_REQ = true; if (fx[outerOf()]) { io[`Y_C${X()}_CLOSE`] = false; io[`Y_C${X()}_OPEN`] = true; } },
       wait: () => !fx[outerOf()] || io[`C${X()}_OPEN`], timeout: 1.5, next: () => { io[`Y_C${X()}_OPEN`] = false; return O.loads >= nParts && !fx[0] && !fx[1] ? "T9" : "T1"; } },
     T9: { enter: () => { io.H_GREEN = false; io.H_AMBER = true; log("PLC: batch complete"); P.batchDone = true; }, wait: () => false },
@@ -298,6 +301,20 @@ export function simulate(runId = "normal", opts = {}) {
     io.FAN_OK = W.fanOn && t - W.fanSince > 0.3;
   }
   // ------------------------------------------------------------ parts, faults, robot, wiring
+  const cam = { due: null, flashUntil: -1 };
+  function cameraTick() {                                           // -BF1: bead presence and length of every weld of the part at the unload side
+    if (io.CAM_TRIG && cam.due === null && !io.CAM_OK && !io.CAM_NG) { cam.due = t + 0.25; cam.flashUntil = t + 0.12; }
+    if (!io.CAM_TRIG) { io.CAM_OK = io.CAM_NG = false; cam.due = null; }
+    if (cam.due !== null && t >= cam.due) {
+      cam.due = -1; const part = fx[outerOf()];
+      const bad = SEAMS.map((sm) => { const rec = seams.filter((x) => x.part === part.id && x.seam === sm.id).pop(); if (!rec || rec.tEnd === null) return `${sm.id} missing`;
+        const len = sm.tack ? (rec.ok ? 0.006 : 0) : Math.abs(rec.uEnd - rec.u0); const need = sm.tack ? 0.004 : Math.abs(sm.u1 - sm.u0) - 0.005;
+        return len < need ? `${sm.id} ${(len * 1000).toFixed(0)} mm (min ${(need * 1000).toFixed(0)})` : null; }).filter(Boolean);
+      part.camNG = bad.length > 0; io.CAM_OK = !part.camNG; io.CAM_NG = part.camNG;
+      if (part.camNG) { io.H_AMBER = true; } else if (!hold) io.H_AMBER = false;
+      log(`camera -BF1: part ${part.id + 1} ${bad.length ? "NG - " + bad.join(", ") : "OK - 2 tacks, 2 seams of 100 mm"}`, bad.length ? "fault" : "");
+    }
+  }
   function partsTick() {
     for (const p of PRT) if (p.state === "fix") { const Pf = fixturePose(p.fix, ttAngle(A.tt)); p.pose = [Pf.x, Pf.y, FIX.top, Pf.yaw + p.dyaw]; }
     for (const s of seams) if (s.ok) PRT[s.part].welds[s.seam] = true;
@@ -332,12 +349,12 @@ export function simulate(runId = "normal", opts = {}) {
       t: +t.toFixed(3), step: STEP_INDEX[P.M.replace(/b$/, "")] ?? 0, plc: P.M, qA: qAt(r.tm), line: r.line, disp: r.disp, act: { ...A }, pSup: pn.pSup, spool: { ...pn.spool },
       lines: TUBES.map(lineState).join(","), io: IO_NAMES.map((n) => (io[n] ? 1 : 0)).join(""), PR: PRT.map((p) => r5(p.pose)),
       ai: [+W.I.toFixed(1), +W.U.toFixed(2), +W.flow.toFixed(2)], arc: W.arc, gas: io.GAS_ON, crash: r.crash, hold, err: r.err?.code || 0, rate: r.rate, inner: P.inner,
-      good: PRT.filter((p) => p.state === "tote").length, reject: PRT.filter((p) => p.state === "bin").length, fan: W.fanOn,
+      camFlash: t < cam.flashUntil, good: PRT.filter((p) => p.state === "tote").length, reject: PRT.filter((p) => p.state === "bin").length, fan: W.fanOn,
     });
   }
   let nextFrame = 0, endAt = null, lastSig = "", lastProgress = 0;
   for (let n = 0; n < 600000; n++) {
-    plcScan(); robotTick(); valvesTick(); actuatorsTick(); weldTick(); partsTick();
+    plcScan(); robotTick(); valvesTick(); actuatorsTick(); weldTick(); cameraTick(); partsTick();
     if (t >= nextFrame - 1e-9) { record(); nextFrame += FRAME_DT; }
     const sig = `${P.M}|${r.line}|${r.disp}|${O.gen ? 1 : 0}|${r.segs.length || r.lin ? Math.floor(r.tm * 4) : ""}|${Math.floor(A.tt * 10)}`;
     if (sig !== lastSig) { lastSig = sig; lastProgress = t; }
@@ -356,6 +373,6 @@ export function simulate(runId = "normal", opts = {}) {
     id: run.id, label: run.label, explain: run.explain, duration: +t.toFixed(3), completed: !!P.batchDone && !hold, hold, robotError: r.err,
     good: done.filter((p) => p.dest === "ok").length, reject: done.filter((p) => p.dest === "ng").length,
     cycleTime: ct.length ? +(ct.reduce((s, v) => s + v, 0) / ct.length).toFixed(3) : null,
-    parts: PRT.map((p) => ({ id: p.id, state: p.state, dest: p.dest, ng: p.ng, dyaw: p.dyaw, welds: { ...p.welds } })),
+    parts: PRT.map((p) => ({ id: p.id, state: p.state, dest: p.dest, ng: p.ng, camNG: !!p.camNG, camChecked: p.camNG !== undefined, dyaw: p.dyaw, welds: { ...p.welds } })),
   } };
 }
