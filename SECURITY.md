@@ -6,7 +6,7 @@ This is a static, browser-only teaching demo: `index.html`, ES modules in `js/`,
 
 | Version | Supported |
 |---|---|
-| 0.1.x | ✅ Current |
+| 0.2.x | ✅ Current |
 
 Single maintainer; only the latest release receives fixes.
 
@@ -36,5 +36,5 @@ Out of scope: vulnerabilities in three.js (report upstream), the accuracy of the
 CI runs the station checks (and a perturbed run that must fail), a headless page smoke test on every push, `npm audit` on the tooling, `pip-audit` on the hash-pinned CI toolchain, CodeQL, and `zizmor` on the workflows. Actions are pinned to full commit SHAs and kept current by Dependabot. Releases attach a source archive with Sigstore build provenance:
 
 ```
-gh attestation verify mig-weld-cell-v0.1.0.tar.gz --repo sergiudanstan/mig-weld-cell
+gh attestation verify mig-weld-cell-v0.2.0.tar.gz --repo sergiudanstan/mig-weld-cell
 ```

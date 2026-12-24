@@ -40,7 +40,7 @@ if (loaded) {
   runs = await page.evaluate(async () => {
     const d = window.__demo, out = [];
     document.getElementById("tAir").click(); document.getElementById("tElec").click();
-    for (const id of ["normal", "gas", "missing", "door", "crash", "curtain"]) {
+    for (const id of ["normal", "gas", "missing", "door", "crash", "short", "curtain"]) {
       await d.loadRun(id);
       for (let t = 0; t <= d.S.meta.duration; t += 1) d.applyFrame(t);
       out.push(`${id} ${d.S.meta.duration.toFixed(1)} s`);
