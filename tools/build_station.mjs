@@ -6,7 +6,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { dedup, prune, meshopt, weld, mergeDocuments, unpartition } from "@gltf-transform/functions";
 import { MeshoptEncoder, MeshoptDecoder } from "meshoptimizer";
 import { writeFileSync, readFileSync } from "node:fs";
-import { PLATE, TT, DRIVE, PIN, FIX, CLAMP, fixturePose, fixToWorld, GUARD, SERVICE, CURTAIN, CAMERA, CABINET, POWER, BOTTLE, MANIFOLD, FRL, TOTES, ROBOTS, deg } from "../js/layout.js";
+import { PLATE, TT, DRIVE, PIN, CLAMP, fixturePose, fixToWorld, GUARD, SERVICE, CURTAIN, CAMERA, CABINET, POWER, BOTTLE, MANIFOLD, FRL, TOTES, ROBOTS, deg } from "../js/layout.js";
 
 const src = process.argv[2];
 if (!src) { console.error("usage: node tools/build_station.mjs <FabKit_M1_machine.glb>"); process.exit(2); }
