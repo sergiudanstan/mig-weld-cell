@@ -111,12 +111,12 @@ export function pidSvg() {
   ${bx(800, 200, 260, 140, "Welding set", ["-TB1 MIG 350 A: ARC_ON, GAS_ON in, ARC_OK out", "   I and U analog -> AI0 / AI1", "-WG1 bottle, -RN2 regulator FM30", "-BF3 flow sensor -> AI2", "-WF1 wire feeder, -WT1 torch on breakaway -BG11"])}
   ${bx(800, 360, 260, 110, "Safety relay -KF3", ["E-stop -SF1, door interlock -BG10,", "torch breakaway -BG11 -> arc enable of -TB1", "light curtain -BF2 -> PLC (table stop)"])}
   ${ar("M730,120H800")}${ar("M730,200H765V250H800","#facc15")}
-  ${bx(1150, 60, 300, 270, "-KF1 PLC + -KF2 4AI", ["turntable sequence T0-T9 with the operator", "DO RA_WELD_REQ, RA_GAS_OK -> robot", "DI RA_HOME, RA_DONE, RA_NG, R_ERROR <- robot", "AI0 weld current, AI1 arc voltage,", "   AI2 gas flow (GAS_OK at 8 l/min or more)", "DO Y_FAN -> -QA1 contactor (fan -MA2, -QA0)", "-SF2 START / RESET, -PF1 stack light", "LC_CLEAR, DOOR_CLOSED, TORCH_OK, FAN_OK"])}
+  ${bx(1150, 60, 300, 270, "-KF1 PLC + -KF2 4AI", ["turntable sequence T0-T9 with the operator", "DO RA_WELD_REQ, RA_GAS_OK -> robot", "DI RA_HOME, RA_DONE, RA_NG, R_ERROR <- robot", "AI0 weld current, AI1 arc voltage,", "   AI2 gas flow (GAS_OK at 8 l/min or more)", "DO Y_FAN -> -QA1 contactor (fan -MA2, -QA0)", "-SF2 START / RESET, -PF1 stack light", "LC_CLEAR, DOOR_CLOSED, TORCH_OK, FAN_OK", "CAM_TRIG -> -BF1, CAM_OK / CAM_NG <- -BF1"])}
   ${bx(1150, 380, 300, 160, "-MR1 Epson T3 (welding)", ["Out 3 GAS_ON, Out 4 ARC_ON -> -TB1", "In 2 ARC_OK, In 3 TORCH_OK", "Out 8-10 -> QM5-QM7 torch service", "Move (linear) along the seams, 10 mm/s", "protective stop with the door open"])}
   ${sig("M1060,120H1150")}${sig("M1060,270H1150")}${sig("M1060,415H1150")}${sig("M1300,330V380")}${sig("M1060,300H1110V460H1150")}
   ${bx(30, 580, 1030, 120, "Cycle (about 38 s per part)", ["operator: unload the welded part, load a blank, START | clamps close, sensors checked | robot home: pin out, table 180 deg, pin in",
     "robot: tack 1, tack 2 (0.5 s each), seam 1 and seam 2 (100 mm at 10 mm/s) with pre-flow, crater fill and post-flow, back home",
-    "in parallel: the operator works on the outer fixture behind the divider; the fan runs while welding and 20 s after",
+    "after the turn: the camera -BF1 checks every weld of the part that came out; NG -> reject bin | the operator works behind the divider",
     "every 4 parts: torch service (ream the nozzle, anti-spatter spray, cut the wire)"], "r")}
   </svg>`;
 }

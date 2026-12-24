@@ -4,7 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { ROBOTS, TT, DRIVE, PIN, FIX, PART, ROOT_Z, CLAMP, TORCH, WIRE_DIR, SEAMS, GUARD, SERVICE, FEEDER, FUME, STOCK, CABINET, POWER, BOTTLE, MANIFOLD, FRL, PLATE, fixturePose, fixToWorld, clampPose, ttAngle, deg } from "./layout.js";
+import { ROBOTS, TT, DRIVE, PIN, FIX, PART, ROOT_Z, CLAMP, TORCH, WIRE_DIR, SEAMS, GUARD, SERVICE, FEEDER, FUME, STOCK, CAMERA, CABINET, POWER, BOTTLE, MANIFOLD, FRL, PLATE, fixturePose, fixToWorld, clampPose, ttAngle, deg } from "./layout.js";
 import { fk, tcpOf } from "./kin.js";
 import { simulate, FRAME_DT } from "./sim.js";
 import { PLC_IO, AI_IO, ROBOT_IO, IO_NAMES, IO_INFO, STEPS, PROGRAM, RUNS, PARTS, QUIZ, VALVES, ACTUATORS, TUBES, SUPPLY_INFO } from "./data.js";
@@ -48,6 +48,7 @@ const M = {
   feeder: mat(0x2b4a8c, { roughness: 0.5 }), green: mat(0x2f6b3a, { roughness: 0.5 }), wire: mat(0xb8862f, { metalness: 0.9, roughness: 0.3 }),
   glow: new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
   mist: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false }),
+  flash: new THREE.MeshBasicMaterial({ color: 0xeaf6ff, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }),
 };
 const ghostOf = (m) => { if (!m.userData.ghost) { const g = m.clone(); g.transparent = true; g.opacity = 0.09; g.depthWrite = false; g.emissive?.setHex(0); m.userData.ghost = g; } return m.userData.ghost; };
 function register(obj, inst) {
@@ -243,6 +244,10 @@ function buildAdditions() {
   cyl(0.018, POWER.z + BOTTLE.h - 0.03, POWER.z + BOTTLE.h + 0.03, M.brass, BOTTLE.x, BOTTLE.y, bt);
   register(bt, "bottle");
   const tr = group(); boxZ(STOCK.x - 0.18, STOCK.y - 0.10, 0, STOCK.x + 0.18, STOCK.y + 0.10, STOCK.z, M.aluDark, tr); register(tr, "stock");
+  // camera flash cone: lens -> welded part on the unload side
+  { const top = V(CAMERA.x + 0.04, CAMERA.y, CAMERA.z - 0.03), bot = V(TT.x - TT.fixR, 0, ROOT_Z + 0.02), dir = bot.clone().sub(top);
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.07, dir.length(), 32, 1, true), M.flash); cone.position.copy(top.clone().add(bot).multiplyScalar(0.5));
+    cone.quaternion.setFromUnitVectors(V(0, -1, 0), dir.normalize()); world.add(cone); GP.flash = cone; cone.visible = false; }
   // arc: glow, light, sparks; parts with their beads
   GP.arc = new THREE.Mesh(new THREE.SphereGeometry(0.006, 16, 12), M.glow); world.add(GP.arc);
   GP.light = new THREE.PointLight(0xc9d8ff, 0, 1.2, 1.5); world.add(GP.light);
@@ -330,6 +335,7 @@ function buildLines() {
     ["W22", "lcTX.m12", 2, [[-0.75, -0.40], [0.775, -0.40], ...down(0, -0.40, 2).slice(1)]], ["W23", "lcRX.m12", 3, [[-0.18, -0.40], [0.775, -0.40], ...down(0, -0.40, 3).slice(1)]],
     ["W24", "door.m12", 4, [[GUARD.door[0] - 0.035, GUARD.y0 + 0.03], [0.775, GUARD.y0 + 0.03], ...down(0, GUARD.y0 + 0.03, 4).slice(1)]],
     ["W25", "node:estop/base", 5, [[-0.79, 0.05], [-0.79, -0.398], [0.775, -0.398], ...down(0, -0.398, 5).slice(1)]], ["W26", "node:buttons/base", 6, [[-0.79, 0.15], [-0.79, -0.396], [0.775, -0.396], ...down(0, -0.396, 6).slice(1)]],
+    ["W29", "cam.m12", 9, [[CAMERA.post[0], CAMERA.post[1]], [CAMERA.post[0], 0.398], [0.775, 0.398], ...down(0, 0.398, 9).slice(1)]],
     ["W27", "mv.multipole", 7, [[MANIFOLD[0], 0.398], [0.775, 0.398], ...down(0, 0.398, 7).slice(1)]], ["W28", "node:dv/base", 8, [[FRL.x + 0.13, 0.398], [0.775, 0.398], ...down(0, 0.398, 8).slice(1)]],
   ];
   for (const [id, a, gi, mid] of cables) {
@@ -371,7 +377,7 @@ function applyExplode() {
 
 // ------------------------------------------------------------------------------------------------ views
 const keepAir = /^(mv|qm\d+|dv|frl|tt$|pin|clamp|cutter|service|line:T)/;
-const keepElec = /^(cab|plc|ai$|isolator|mcb|mpcb|contactor|psu|stack|estop|buttons|con_|line:W|lc|door|mig|tb|robot|feeder)/;
+const keepElec = /^(cab|plc|ai$|isolator|mcb|mpcb|contactor|psu|stack|estop|buttons|con_|line:W|lc|door|mig|tb|robot|feeder|cam$)/;
 function applyViewMode() {
   const on = S.air || S.elec;
   for (const m of S.ghost) { const i = m.userData.inst || ""; const keep = (S.air && keepAir.test(i)) || (S.elec && keepElec.test(i)); m.material = on && !keep ? ghostOf(m.userData.mat0) : m.userData.mat0; }
@@ -385,7 +391,7 @@ function colourLines(f, io) {
     else { o.material.color.copy(o.userData.base.color); o.material.emissive.setHex(0); }
   }
   const sigOf = { W20: ["RA_WELD_REQ", "RA_HOME", "RA_DONE", "RA_GAS_OK"].some(io), W21: io("GAS_ON") || io("ARC_ON") || io("ARC_OK"), W22: io("LC_CLEAR"), W23: io("LC_CLEAR"), W24: io("DOOR_CLOSED"),
-    W25: io("ESTOP_OK"), W26: io("START") || io("RESET"), W27: ["Y_TT_FWD", "Y_TT_REV", "Y_UNLOCK", "Y_CA_CLOSE", "Y_CA_OPEN", "Y_CB_CLOSE", "Y_CB_OPEN"].some(io), W28: io("Y_AIR") };
+    W25: io("ESTOP_OK"), W26: io("START") || io("RESET"), W27: ["Y_TT_FWD", "Y_TT_REV", "Y_UNLOCK", "Y_CA_CLOSE", "Y_CA_OPEN", "Y_CB_CLOSE", "Y_CB_OPEN"].some(io), W28: io("Y_AIR"), W29: io("CAM_TRIG") || io("CAM_OK") || io("CAM_NG") };
   for (const [id, list] of Object.entries(S.cables)) {
     const c = !S.elec ? null : sigOf[id] ? COL.sig : COL.off;
     for (const o of list) { if (c !== null) { o.material.color.setHex(c); o.material.emissive.setHex(c === COL.off ? 0 : c); o.material.emissiveIntensity = 0.6; } else { o.material.color.copy(o.userData.base.color); o.material.emissive.setHex(0); } }
@@ -456,7 +462,7 @@ function applyFrame(t) {
     const s = A[C.k ? "clampB" : "clampA"], cp = clampPose(s);
     C.pc.rotation.x = cp.pitch; C.pl.rotation.x = cp.psi; setAxis(`cl${C.k}${C.c}cyl/rod`, CLAMP.stroke * s);
   }
-  GP.reamer.rotation.z = (GP.reamer.rotation.z + A.reamer * 0.9) % (2 * Math.PI); GP.mist.visible = A.spray > 0.5;
+  GP.reamer.rotation.z = (GP.reamer.rotation.z + A.reamer * 0.9) % (2 * Math.PI); GP.mist.visible = A.spray > 0.5; GP.flash.visible = !!f.camFlash;
   GP.door.rotation.z = io("DOOR_CLOSED") ? 0 : 70 * deg;
   f.PR.forEach((p, i) => { const g = S.parts[i]; g.position.set(p[0], p[1], p[2]); g.rotation.set(0, 0, p[3]); });
   updateBeads(f);
@@ -500,7 +506,7 @@ const PRESETS = {
   overview: [[-0.45, -2.35, 1.55], [0.0, 0.0, 0.05]], robot: [[-0.35, -0.55, 1.05], [0.20, 0.0, 0.30]], torch: null,
   turntable: [[-0.55, -0.95, 0.75], [-0.12, 0.0, 0.15]], fixture: [[-0.28, -0.30, 0.62], [0.04, 0.0, 0.23]], operator: [[-1.15, -0.75, 0.75], [-0.40, 0.0, 0.10]],
   service: [[0.62, 0.05, 0.72], [0.30, -0.27, 0.18]], welding: [[-1.75, -1.20, 0.55], [-1.05, 0.25, -0.35]], cabinet: [[1.05, -1.75, 0.45], [1.13, 0.0, -0.38]],
-  valves: [[-0.25, -0.15, 0.55], [-0.25, 0.35, 0.05]],
+  valves: [[-0.25, -0.15, 0.55], [-0.25, 0.35, 0.05]], camera: [[-0.95, -0.55, 0.75], [-0.36, 0.0, 0.26]],
 };
 function setPreset(name) {
   let p = PRESETS[name];
@@ -534,7 +540,8 @@ function setupUI() {
   $("tab-weld").innerHTML = `<h4>Weld data: AI0 current, AI1 voltage, AI2 gas flow</h4><canvas id="weldChart" class="chart" width="640" height="380"></canvas>
     <div class="legendrow"><span><i style="background:#fbbf24"></i>current A</span><span><i style="background:#22d3ee"></i>voltage V (× 5)</span><span><i style="background:#4ade80"></i>gas l/min (× 10)</span><span><i style="background:#ff8a8a"></i>8 l/min limit</span></div>
     <div class="sub">Synergic programme: 185 A, 21.5 V, wire 7.5 m/min, travel 10 mm/s, gas 14 l/min (82 % Ar / 18 % CO2). Tacks 0.5 s; seams with 0.3 s pre-flow, 0.4 s crater fill, 0.5 s post-flow.</div>
-    <h4>Welds per part</h4><div id="seamTab"></div>`;
+    <h4>Welds per part</h4><div id="seamTab"></div>
+    <h4>Post-weld camera (-BF1)</h4><div class="verdicts" id="camVerdicts"></div>`;
 }
 function togglePlay() { if (S.t >= S.meta.duration - 1e-6) S.t = 0; S.playing = !S.playing; $("play").textContent = S.playing ? "Pause" : "Play"; }
 function buildIoTab() {
@@ -594,7 +601,7 @@ function renderSeams() {
   const el = $("seamTab"); if (!el || !$("tab-weld").classList.contains("on")) return;
   const parts = [...new Set(S.seams.map((s) => s.part))];
   el.innerHTML = parts.length ? `<table class="seamtab"><tr><th>part</th>${SEAMS.map((s) => `<th>${s.id}</th>`).join("")}<th></th></tr>${parts.map((p) => {
-    const row = SEAMS.map((sm) => { const s = S.seams.find((x) => x.part === p && x.seam === sm.id); if (!s || S.t < s.tStart) return "<td>·</td>"; if (s.tEnd === null || S.t < s.tEnd) return `<td class="run">arc</td>`; return s.ok ? `<td class="ok">OK</td>` : `<td class="ng">NG</td>`; }).join("");
+    const row = SEAMS.map((sm) => { const s = S.seams.find((x) => x.part === p && x.seam === sm.id); if (!s || S.t < s.tStart) return "<td>·</td>"; if (s.tEnd === null || S.t < s.tEnd) return `<td class="run">arc</td>`; if (!s.tack && Math.abs(s.uEnd - s.u0) < Math.abs(s.u1 - s.u0) - 0.005) return `<td class="ng">${(Math.abs(s.uEnd - s.u0) * 1000).toFixed(0)} mm</td>`; return s.ok ? `<td class="ok">OK</td>` : `<td class="ng">NG</td>`; }).join("");
     const pm = S.meta.parts[p], out = S.frames[Math.min(S.frames.length - 1, Math.round(S.t / FRAME_DT))].PR[p];
     return `<tr><td>${p + 1}</td>${row}<td>${pm.dest && out[0] < -0.4 && out[1] > 0.1 ? (pm.dest === "ok" ? "good" : "reject") : ""}</td></tr>`; }).join("")}</table>` : `<div class="dim">no weld yet</div>`;
 }
@@ -613,6 +620,7 @@ function updateUI(f, io) {
     &nbsp;GOOD <b>${f.good}</b> · REJECT <b>${f.reject}</b><br>${f.arc ? `<span style="color:#fbbf24">arc ${f.ai[0].toFixed(0)} A / ${f.ai[1].toFixed(1)} V</span> · ` : ""}gas ${f.ai[2].toFixed(1)} l/min · air ${(f.pSup * 6).toFixed(1)} bar${io("LC_CLEAR") ? "" : ` · <span style="color:#ff8a8a">light curtain</span>`}${io("DOOR_CLOSED") ? "" : ` · <span style="color:#ff8a8a">door open</span>`}`;
   $("tab-run").querySelectorAll(".events div").forEach((d) => d.classList.toggle("past", +d.dataset.t > S.t));
   drawWeld(); renderSeams();
+  const cv = $("camVerdicts"); if (cv) cv.innerHTML = S.events.filter((e) => e.text.startsWith("camera") && e.t <= S.t).map((e) => { const ok = / OK - /.test(e.text); return `<div><span>${esc(e.text.replace(/^camera -BF1: /, ""))}</span><span class="${ok ? "okv" : "ng"}">${ok ? "OK" : "NG"}</span></div>`; }).join("") || `<div class="dim">no part checked yet</div>`;
 }
 let last = performance.now();
 function loop(now) {

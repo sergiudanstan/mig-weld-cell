@@ -6,7 +6,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { dedup, prune, meshopt, weld, mergeDocuments, unpartition } from "@gltf-transform/functions";
 import { MeshoptEncoder, MeshoptDecoder } from "meshoptimizer";
 import { writeFileSync, readFileSync } from "node:fs";
-import { PLATE, TT, DRIVE, PIN, FIX, CLAMP, fixturePose, fixToWorld, GUARD, SERVICE, CURTAIN, CABINET, POWER, BOTTLE, MANIFOLD, FRL, TOTES, ROBOTS, deg } from "../js/layout.js";
+import { PLATE, TT, DRIVE, PIN, FIX, CLAMP, fixturePose, fixToWorld, GUARD, SERVICE, CURTAIN, CAMERA, CABINET, POWER, BOTTLE, MANIFOLD, FRL, TOTES, ROBOTS, deg } from "../js/layout.js";
 
 const src = process.argv[2];
 if (!src) { console.error("usage: node tools/build_station.mjs <FabKit_M1_machine.glb>"); process.exit(2); }
@@ -97,6 +97,11 @@ await part("tb", "torch_breakaway_v2_ISO50", [0, 0, 0], down, { group: "toolA" }
 await part("lcTX", "safety_light_curtain_v2_TX-450", [CURTAIN.x0, CURTAIN.y, 0], qAx([0, 0, 1], -90));
 await part("lcRX", "safety_light_curtain_v2_RX-450", [CURTAIN.x1, CURTAIN.y, 0], qAx([0, 0, 1], 90));
 await part("door", "interlock_switch_v2_T2-M12", [GUARD.door[0] - 0.035, GUARD.y0 + 0.03, 0.42], qAx([0, 0, 1], 90));
+// post-weld camera on the unload side: 40x40 post, bracket, VC1 looking down along the web of the outer part
+const camTop = CAMERA.z + 0.05, look = Math.atan2(TT.x - TT.fixR - CAMERA.x, -(CAMERA.z - 0.25)) / deg;
+await part("camPost", "profile_slot8_v2_40x40_L1000", [CAMERA.post[0], CAMERA.post[1], 0], I, { scale: [1, 1, camTop] });
+await part("camBr", "camera_bracket_v2_S", [CAMERA.post[0] + 0.022, CAMERA.post[1], camTop - 0.03], qAx([0, 0, 1], -135));
+await part("cam", "smart_camera_VC1", [CAMERA.x, CAMERA.y, CAMERA.z], qAx([0, 1, 0], look));
 // hose package clamp on the robot pedestal
 const RA = ROBOTS.A;
 await part("dpc", "dress_pack_clamp_v2_4", [RA.x + 0.10, RA.y - 0.09, RA.riser - 0.08], qAx([1, 0, 0], 90));
