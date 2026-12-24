@@ -1,5 +1,11 @@
 # MIG welding cell — Epson T3, 180° turntable and FabKit pneumatics
 
+[![CI](https://github.com/sergiudanstan/mig-weld-cell/actions/workflows/ci.yml/badge.svg)](https://github.com/sergiudanstan/mig-weld-cell/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/sergiudanstan/mig-weld-cell/actions/workflows/codeql.yml/badge.svg)](https://github.com/sergiudanstan/mig-weld-cell/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sergiudanstan/mig-weld-cell/badge)](https://scorecard.dev/viewer/?uri=github.com/sergiudanstan/mig-weld-cell)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+
 Interactive browser demo of a robotic MIG/MAG welding cell on a 1.6 × 0.8 m table: an **Epson T3-401S** carries a MIG torch on a
 **torch breakaway mount** and welds T brackets (two tacks and two 100 mm fillet seams) on a **180° turntable** with a divider, while the
 operator unloads and loads the other side. The table is turned by an ISO 15552 Ø63 × 200 cylinder through a rack and pinion and
@@ -7,7 +13,22 @@ locked by a pin; each fixture has two **toggle clamps** (ISO 15552 Ø32 × 50 on
 electrical views, live ISO 1219 diagram, P&ID, PLC / analog / robot I/O, SPEL+ listing, weld chart (current, voltage, gas flow), post-weld
 camera check, quiz, run log and seven runs with faults.
 
-**Live:** https://sergiudanstan.github.io/mig-weld-cell/
+**[Launch the weld-cell demo](https://sergiudanstan.github.io/mig-weld-cell/)** · [Releases](https://github.com/sergiudanstan/mig-weld-cell/releases)
+
+> Educational browser simulation. The virtual weld process, inspection, current/voltage charts, PLC and robot examples, pneumatic and electrical drawings, guards and interlocks are not validated manufacturing instructions, welding qualification or safety-rated controls. Real welding and machine commissioning require separate qualified engineering validation.
+
+## Process overview
+
+```mermaid
+flowchart LR
+  A[Load fixture] --> B[Simulated turntable]
+  B --> C[Virtual weld cycle]
+  C --> D[Simulated post-weld inspection]
+  D -->|Pass| E[Good parts]
+  D -->|Fail| F[Rejects]
+```
+
+## Quick start
 
 Locally: open `Open demo.command` (macOS), or run `python3 -m http.server 8798 --bind 127.0.0.1` in this folder and visit
 http://127.0.0.1:8798/. Tests: `npm ci --ignore-scripts && npm test && npm run test:smoke` (see CONTRIBUTING.md).

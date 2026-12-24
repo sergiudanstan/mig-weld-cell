@@ -6,12 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-06
+## [0.2.0] - 2026-12-24
 
 ### Added
 - Post-weld camera check: a FabKit smart camera VC1 on a post at the unload side checks every weld of the part that came out (presence, seam length at least 95 mm) after each turn; only parts it passes go into the good box. New PLC step TC and I/O CAM_TRIG / CAM_OK / CAM_NG.
 - Run "Seam taught too short": the robot reports the part done, the camera measures 75 mm and the part goes into the reject bin.
 - Camera verdicts in the Weld tab, short seams marked in the weld table, a Camera preset, the camera cable in the electrical view; 77 checks, the perturbed run also ignores the camera verdict.
+
+- Reviewed Playwright Core 1.66.0 update and expanded the README with scope, process overview and simulation boundaries.
 
 ## [0.1.0] - 2026-12-06
 
